@@ -32,7 +32,7 @@ faster-whisper>=1.1.1
 # Jupyter and Development
 jupyter>=1.1.1
 jupyterlab>=4.3.1
-ipykernel>=6.29.5
+ipykernel>=7.3.0
 notebook>=7.3.1
 
 # Model Development
