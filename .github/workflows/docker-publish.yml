@@ -48,7 +48,7 @@ jobs:
         run: echo "::warning title=Docker push skipped::Could not log in to ghcr.io; the image will be built but not pushed."
 
       - name: Build (and push if logged in)
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: ./Dockerfile
