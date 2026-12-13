@@ -105,7 +105,7 @@ psutil>=6.1.0
 websockets>=13.1
 streamlit>=1.40.0
 
-pyotp>=2.9.0
+pyotp>=2.12.4
 qrcode[pil]>=7.4
 
 # OpenID Connect / OAuth2.0 dependencies
