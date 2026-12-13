@@ -55,7 +55,7 @@ pytest-asyncio>=0.24.0
 # Observability & Tracing
 opentelemetry-api>=1.28.0
 opentelemetry-sdk>=1.28.0
-opentelemetry-instrumentation-fastapi>=0.49b0
+opentelemetry-instrumentation-fastapi>=0.67b1
 opentelemetry-exporter-otlp>=1.28.0
 prometheus-client>=0.21.0
 
