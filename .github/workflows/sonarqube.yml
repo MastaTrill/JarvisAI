@@ -1,0 +1,85 @@
+# Minimal, non-blocking SonarQube / SonarCloud analysis for JarvisAI.
+# Skips cleanly when SONAR_TOKEN is unset so CI stays green before Sonar is configured.
+# Existing lint, tests, and security workflows are unchanged.
+
+name: SonarQube
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sonarqube:
+    name: SonarQube Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HAS_SONAR_TOKEN: ${{ secrets.SONAR_TOKEN != '' }}
+      # SonarCloud by default; set repo variable SONAR_HOST_URL for self-hosted SonarQube.
+      SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL || 'https://sonarcloud.io' }}
+    steps:
+      - name: SONAR_TOKEN not configured - skipping scan
+        if: env.HAS_SONAR_TOKEN != 'true'
+        run: |
+          echo "::notice title=SonarQube scan skipped::SONAR_TOKEN secret is not set. Skipping SonarQube/SonarCloud analysis so CI stays green. See docs/sonarqube.md to enable scanning."
+          exit 0
+
+      - name: Checkout repository
+        if: env.HAS_SONAR_TOKEN == 'true'
+        uses: actions/checkout@v7
+        with:
+          # Full history improves blame and new-code detection.
+          fetch-depth: 0
+
+      - name: Skip coverage generation
+        if: env.HAS_SONAR_TOKEN == 'true'
+        run: |
+          echo "::notice title=Coverage generation skipped::pytest with coverage already runs in the Jarvis CI/CD workflow and needs the full requirements.txt install. This Sonar workflow stays fast and self-contained and does not rerun the suite. If coverage.xml is present, the scanner will import it."
+          if [ -f coverage.xml ]; then
+            echo "Found coverage.xml; it will be passed to the scanner."
+          else
+            echo "No coverage.xml in the workspace; continuing with source analysis only."
+          fi
+
+      - name: Prepare scanner arguments
+        if: env.HAS_SONAR_TOKEN == 'true'
+        id: scanner
+        env:
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
+          SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
+        run: |
+          key="${SONAR_PROJECT_KEY}"
+          if [ -z "$key" ]; then
+            key="${GITHUB_REPOSITORY/\//_}"
+          fi
+          args="-Dsonar.projectKey=${key}"
+          if [ -n "${SONAR_ORGANIZATION}" ]; then
+            args="${args} -Dsonar.organization=${SONAR_ORGANIZATION}"
+          fi
+          if [ -f coverage.xml ]; then
+            args="${args} -Dsonar.python.coverage.reportPaths=coverage.xml"
+          fi
+          echo "args=${args}" >> "$GITHUB_OUTPUT"
+          echo "Using sonar.projectKey=${key}"
+          echo "Using SONAR_HOST_URL=${SONAR_HOST_URL}"
+          if [ -z "${SONAR_ORGANIZATION}" ]; then
+            echo "SONAR_ORGANIZATION is unset; omit it for self-hosted SonarQube, or set the repo variable for SonarCloud."
+          else
+            echo "Using sonar.organization=${SONAR_ORGANIZATION}"
+          fi
+
+      - name: SonarQube Scan
+        if: env.HAS_SONAR_TOKEN == 'true'
+        continue-on-error: true
+        uses: SonarSource/sonarqube-scan-action@v9
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ env.SONAR_HOST_URL }}
+        with:
+          args: ${{ steps.scanner.outputs.args }}
