@@ -7,6 +7,8 @@ import numpy as np
 import pickle
 from typing import Optional
 
+from src.infra.safe_pickle import load_restricted_pickle
+
 logger = logging.getLogger(__name__)
 
 
@@ -234,7 +236,9 @@ class SimpleNeuralNetwork:
     def load(cls, filepath: str) -> "SimpleNeuralNetwork":
         """Load model from file and return a new instance."""
         with open(filepath, "rb") as f:
-            model_data = pickle.load(f)  # nosec B301 # loads a model artifact this class saved to a local operator-chosen path; never exposed to request input
+            model_data = load_restricted_pickle(f)
+        if not isinstance(model_data, dict):
+            raise ValueError("refusing to load model artifact with unexpected payload type")
 
         instance = cls(
             input_size=model_data["input_size"],

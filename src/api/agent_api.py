@@ -67,6 +67,7 @@ _OpenWakeWordModel = None
 
 from src.agents.agent_memory import AgentMemory, StoredMessage
 from src.agents.agent_task_memory import AgentTaskMemory
+from src.infra.url_guard import ALLOWED_OUTBOUND_SCHEMES, assert_public_http_url, is_public_ip
 from src.ai.llm_openai import (
     chat_with_tools,
     is_openai_configured,
@@ -1910,26 +1911,23 @@ def _run_and_store_mission(
     return mission
 
 
-_ALLOWED_OUTBOUND_SCHEMES = frozenset({"http", "https"})
+_ALLOWED_OUTBOUND_SCHEMES = ALLOWED_OUTBOUND_SCHEMES
+_GITHUB_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
 
 def _urlopen_http(req: urlrequest.Request, *, timeout: float):
-    """Open an outbound HTTP(S) request, refusing file:, ftp:, data: or custom schemes.
+    """Open an outbound HTTP(S) request after scheme and public-address checks.
 
     Bandit B310 flags urlopen() because it also accepts non-HTTP schemes. Every
-    outbound call in this module goes through here so the scheme is validated once.
+    outbound call in this module goes through here so scheme and SSRF checks
+    run once.
     """
-    scheme = urlparse(req.full_url).scheme.lower()
-    if scheme not in _ALLOWED_OUTBOUND_SCHEMES:
-        raise ValueError(f"refusing outbound request with unsupported URL scheme: {scheme or '(none)'}")
-    return urlrequest.urlopen(req, timeout=timeout)  # nosec B310 # scheme restricted to http/https above
+    assert_public_http_url(req.full_url, purpose="outbound request")
+    return urlrequest.urlopen(req, timeout=timeout)  # nosec B310 # scheme and public-address checks run above
 
 
 def _is_public_ip(addr: str) -> bool:
-    ip = ipaddress.ip_address(addr.split("%", 1)[0])
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
-        ip = ip.ipv4_mapped
-    return ip.is_global and not ip.is_multicast
+    return is_public_ip(addr)
 
 
 def _assert_public_webhook_url(url: str) -> None:
@@ -1940,21 +1938,15 @@ def _assert_public_webhook_url(url: str) -> None:
     internal endpoints (SSRF). Every resolved address must be globally routable.
     Set JARVIS_ALLOW_PRIVATE_WEBHOOKS=1 to allow private targets for local development.
     """
-    parsed = urlparse(url)
-    if parsed.scheme.lower() not in _ALLOWED_OUTBOUND_SCHEMES:
-        raise ValueError(f"refusing webhook with unsupported URL scheme: {parsed.scheme or '(none)'}")
-    host = parsed.hostname
-    if not host:
-        raise ValueError("refusing webhook URL without a host")
-    if str(os.getenv("JARVIS_ALLOW_PRIVATE_WEBHOOKS") or "").strip() == "1":
-        return
-    try:
-        infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme.lower() == "https" else 80), proto=socket.IPPROTO_TCP)
-    except socket.gaierror as exc:
-        raise ValueError(f"refusing webhook: cannot resolve host {host}") from exc
-    addrs = {info[4][0] for info in infos}
-    if not addrs or not all(_is_public_ip(a) for a in addrs):
-        raise ValueError(f"refusing webhook to non-public address for host {host}")
+    assert_public_http_url(url, purpose="webhook")
+
+
+def _require_github_repo(repo: str) -> str:
+    if not repo:
+        raise HTTPException(status_code=400, detail="github repo is required")
+    if not _GITHUB_REPO_RE.fullmatch(repo):
+        raise HTTPException(status_code=400, detail="github repo must be owner/name")
+    return repo
 
 
 def _github_headers(token: str) -> Dict[str, str]:
@@ -1992,9 +1984,7 @@ def _github_api_json_list(url: str, *, token: str = "") -> List[Dict[str, Any]]:
 
 def _github_issue_create(payload: GitHubIssueCreateRequest) -> Dict[str, Any]:
     cfg = _get_integration_config()
-    repo = str(payload.repo or cfg.get("github_repo") or "").strip()
-    if not repo:
-        raise HTTPException(status_code=400, detail="github repo is required")
+    repo = _require_github_repo(str(payload.repo or cfg.get("github_repo") or "").strip())
     issue_payload = {
         "title": payload.title.strip(),
         "body": payload.body.strip(),
@@ -2041,9 +2031,7 @@ def _github_issue_create(payload: GitHubIssueCreateRequest) -> Dict[str, Any]:
 
 def _github_pull_review(payload: GitHubPullReviewRequest) -> Dict[str, Any]:
     cfg = _get_integration_config()
-    repo = str(payload.repo or cfg.get("github_repo") or "").strip()
-    if not repo:
-        raise HTTPException(status_code=400, detail="github repo is required")
+    repo = _require_github_repo(str(payload.repo or cfg.get("github_repo") or "").strip())
     review_payload = {
         "body": payload.body.strip(),
         "event": str(payload.event or "COMMENT").strip().upper() or "COMMENT",
@@ -2090,9 +2078,7 @@ def _github_pull_review(payload: GitHubPullReviewRequest) -> Dict[str, Any]:
 
 def _github_pull_summary(payload: GitHubPullSummaryRequest) -> Dict[str, Any]:
     cfg = _get_integration_config()
-    repo = str(payload.repo or cfg.get("github_repo") or "").strip()
-    if not repo:
-        raise HTTPException(status_code=400, detail="github repo is required")
+    repo = _require_github_repo(str(payload.repo or cfg.get("github_repo") or "").strip())
 
     token = str(os.getenv("GITHUB_TOKEN") or "").strip()
     number = int(payload.pull_number)
@@ -4889,6 +4875,10 @@ def _tool_data_fetch(args: Dict[str, Any]) -> Dict[str, Any]:
     url = str(args.get("url", "")).strip()
     if not url:
         return {"error": "URL is required"}
+    try:
+        assert_public_http_url(url, purpose="data fetch")
+    except ValueError as exc:
+        return {"error": str(exc)}
 
     method = str(args.get("method", "GET")).upper()
     headers = args.get("headers", {})
@@ -7480,6 +7470,10 @@ def _dispatch_briefing_email(
 def _dispatch_briefing_mobile(
     push_url: str, payload: Dict[str, Any], channel: str = "ntfy"
 ) -> Dict[str, Any]:
+    try:
+        _assert_public_webhook_url(push_url)
+    except ValueError as exc:
+        return {"sent": False, "error": str(exc)}
     text = str(payload.get("text") or "Jarvis briefing update")
     headers = {"User-Agent": "JarvisAI-Briefing/1.0"}
     data = text.encode("utf-8")

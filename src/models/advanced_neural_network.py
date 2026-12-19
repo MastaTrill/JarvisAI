@@ -14,6 +14,8 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
+from src.infra.safe_pickle import load_restricted_pickle
+
 # pylint: disable=too-few-public-methods,too-many-instance-attributes,too-many-arguments,too-many-positional-arguments,too-many-locals
 
 logger = logging.getLogger(__name__)
@@ -589,7 +591,9 @@ class AdvancedNeuralNetwork:
     def load(self, filepath: str):
         """Load a trained model."""
         with open(filepath, 'rb') as f:
-            model_data = pickle.load(f)  # nosec B301 # loads a model artifact this class saved to a local operator-chosen path; never exposed to request input
+            model_data = load_restricted_pickle(f)
+        if not isinstance(model_data, dict):
+            raise ValueError("refusing to load model artifact with unexpected payload type")
 
         self.weights = model_data['weights']
         self.biases = model_data['biases']
