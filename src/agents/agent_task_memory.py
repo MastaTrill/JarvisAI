@@ -376,7 +376,54 @@ class AgentTaskMemory:
             self._ensure_column(conn, "desktop_presence_snapshots", "window_title", "TEXT")
             conn.commit()
 
+    _SCHEMA_COLUMN_SPECS = frozenset(
+        {
+            ("long_term_memories", "memory_type", "TEXT NOT NULL DEFAULT 'general'"),
+            ("long_term_memories", "subject", "TEXT"),
+            ("long_term_memories", "access_count", "INTEGER NOT NULL DEFAULT 0"),
+            ("long_term_memories", "pinned", "INTEGER NOT NULL DEFAULT 0"),
+            ("long_term_memories", "archived", "INTEGER NOT NULL DEFAULT 0"),
+            ("long_term_memories", "pin_order", "INTEGER NOT NULL DEFAULT 0"),
+            ("long_term_memories", "lane", "TEXT NOT NULL DEFAULT 'personal'"),
+            ("long_term_memories", "project_order", "INTEGER NOT NULL DEFAULT 0"),
+            ("autonomous_jobs", "schedule_type", "TEXT NOT NULL DEFAULT 'interval'"),
+            ("autonomous_jobs", "run_hour", "INTEGER"),
+            ("autonomous_jobs", "run_minute", "INTEGER"),
+            ("autonomous_jobs", "timezone", "TEXT"),
+            ("autonomous_jobs", "metadata_json", "TEXT"),
+            ("project_workspaces", "focus", "TEXT"),
+            ("project_workspaces", "color", "TEXT"),
+            ("project_workspaces", "status", "TEXT NOT NULL DEFAULT 'active'"),
+            ("proactive_reminders", "priority", "TEXT NOT NULL DEFAULT 'normal'"),
+            ("proactive_reminders", "channel", "TEXT"),
+            ("proactive_reminders", "workspace_id", "INTEGER"),
+            ("proactive_reminders", "memory_id", "INTEGER"),
+            ("proactive_reminders", "delivered_at", "TEXT"),
+            ("proactive_reminders", "discord_delivered_at", "TEXT"),
+            ("proactive_reminders", "voice_announced_at", "TEXT"),
+            ("browser_sessions", "workspace_id", "INTEGER"),
+            ("browser_sessions", "provider", "TEXT"),
+            ("browser_sessions", "template_name", "TEXT"),
+            ("browser_sessions", "notes", "TEXT"),
+            ("browser_sessions", "health_status", "TEXT"),
+            ("browser_sessions", "health_details_json", "TEXT"),
+            ("browser_sessions", "last_health_check_at", "TEXT"),
+            ("browser_sessions", "last_used_at", "TEXT"),
+            ("mission_runs", "workspace_id", "INTEGER"),
+            ("mission_runs", "session_id", "TEXT"),
+            ("mission_runs", "goal", "TEXT"),
+            ("mission_runs", "auto_approve", "INTEGER NOT NULL DEFAULT 0"),
+            ("mission_runs", "limit_count", "INTEGER NOT NULL DEFAULT 3"),
+            ("mission_runs", "summary", "TEXT"),
+            ("desktop_presence_snapshots", "workspace_id", "INTEGER"),
+            ("desktop_presence_snapshots", "app_name", "TEXT"),
+            ("desktop_presence_snapshots", "window_title", "TEXT"),
+        }
+    )
+
     def _ensure_column(self, conn: sqlite3.Connection, table: str, column: str, ddl: str) -> None:
+        if (table, column, ddl) not in self._SCHEMA_COLUMN_SPECS:
+            raise ValueError("refusing schema change with non-whitelisted identifier")
         cols = {str(row["name"]) for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
         if column not in cols:
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")

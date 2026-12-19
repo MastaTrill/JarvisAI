@@ -13,6 +13,8 @@ from typing import Any, Dict, Optional, Tuple, Union
 import numpy as np
 import pandas as pd
 
+from src.infra.safe_pickle import load_restricted_pickle
+
 
 class DataProcessor:
     """Load, split, and scale tabular data using numpy/pandas only."""
@@ -115,7 +117,10 @@ class DataProcessor:
     def load_processor(self, filepath: str) -> Any:
         """Load a processor payload from disk."""
         with open(filepath, "rb") as handle:
-            return pickle.load(handle)  # nosec B301 # loads a model artifact this class saved to a local operator-chosen path; never exposed to request input
+            payload = load_restricted_pickle(handle)
+        if not isinstance(payload, dict):
+            raise ValueError("refusing to load processor artifact with unexpected payload type")
+        return payload
 
     def save_scaler(self, filepath: str) -> None:
         """Save the last computed scaler statistics."""

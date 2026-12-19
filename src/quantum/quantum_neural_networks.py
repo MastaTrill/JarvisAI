@@ -22,6 +22,8 @@ from datetime import datetime
 import matplotlib.pyplot as plt
 from abc import ABC, abstractmethod
 
+from src.infra.safe_pickle import load_restricted_pickle
+
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -424,7 +426,12 @@ class QuantumNeuralNetwork:
     def load_model(self, filepath: str):
         """Load quantum neural network"""
         with open(filepath, 'rb') as f:
-            model_data = pickle.load(f)  # nosec B301 # loads a model artifact this class saved to a local operator-chosen path; never exposed to request input
+            model_data = load_restricted_pickle(
+                f,
+                extra_globals=(("src.quantum.quantum_neural_networks", "QuantumConfig"),),
+            )
+        if not isinstance(model_data, dict):
+            raise ValueError("refusing to load model artifact with unexpected payload type")
         
         self.architecture = model_data['architecture']
         self.config = model_data['config']
