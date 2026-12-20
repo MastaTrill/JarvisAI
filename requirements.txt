@@ -106,7 +106,7 @@ websockets>=13.1
 streamlit>=1.40.0
 
 pyotp>=2.12.4
-qrcode[pil]>=7.4
+qrcode[pil]>=8.3.1
 
 # OpenID Connect / OAuth2.0 dependencies
 authlib>=1.9.1
