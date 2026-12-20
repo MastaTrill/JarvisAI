@@ -80,7 +80,7 @@ slack_sdk>=3.33.4
 bandit>=1.9.4
 pip-audit>=2.7.3
 filelock>=4.2.1  # transitive (transformers/huggingface-hub); 4.x fixes pip-audit CVEs. safety removed: unused and pins filelock<4
-cryptography>=49.0.0
+cryptography>=51.0.1
 
 # Async support
 aiohttp>=3.11.11
