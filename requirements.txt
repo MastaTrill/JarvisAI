@@ -36,7 +36,10 @@ ipykernel>=7.3.0
 notebook>=7.3.1
 
 # Model Development
-mlflow>=2.18.0
+# mlflow 3.16-3.18 pin cryptography<51; without this floor pip backtracks to
+# vulnerable mlflow 3.2.0 / pyarrow 21.0.0 when cryptography>=51.0.1.
+mlflow>=3.19.0
+pyarrow>=23.0.1  # PYSEC-2026-113 fixed in 23.0.1; mlflow 3.19 allows pyarrow<27
 
 # Utilities
 tqdm>=4.67.0
@@ -80,7 +83,7 @@ slack_sdk>=3.33.4
 bandit>=1.9.4
 pip-audit>=2.7.3
 filelock>=4.2.1  # transitive (transformers/huggingface-hub); 4.x fixes pip-audit CVEs. safety removed: unused and pins filelock<4
-cryptography>=49.0.0
+cryptography>=51.0.1
 
 # Async support
 aiohttp>=3.11.11
