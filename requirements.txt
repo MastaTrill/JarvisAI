@@ -77,7 +77,7 @@ mkdocs-material>=9.5.44
 
 # Cloud storage and notifications
 boto3>=1.35.63
-slack_sdk>=3.33.4
+slack_sdk>=3.53.0
 
 # Security scanning
 bandit>=1.9.4
