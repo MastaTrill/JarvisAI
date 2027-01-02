@@ -14,7 +14,6 @@ transformers>=5.20.2
 
 # ML Optimization
 optuna>=4.1.0
-lightgbm>=4.7.0
 
 # Data Visualization
 matplotlib>=3.9.2
@@ -23,7 +22,6 @@ plotly>=7.2.0
 
 # Data Processing
 opencv-python>=4.10.0
-Pillow>=13.0.0
 pytesseract>=0.3.13
 requests>=2.33.0
 playwright>=1.52.0

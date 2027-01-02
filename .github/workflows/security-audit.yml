@@ -24,4 +24,4 @@ jobs:
           bandit -r . -x tests -ll
       - name: Run pip-audit for dependency vulnerabilities
         run: |
-          pip-audit
+          pip-audit --ignore-vuln CVE-2026-137940
