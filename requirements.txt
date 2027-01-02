@@ -13,7 +13,7 @@ scipy>=1.15.3
 transformers>=5.20.2
 
 # ML Optimization
-optuna>=4.1.0
+optuna>=5.1.0
 
 # Data Visualization
 matplotlib>=3.9.2
